@@ -1,0 +1,45 @@
+
+name: Build Moalem Soft V2
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build-windows-v2.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download source
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Extract source
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path . -Filter '*.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'Source ZIP not found' }
+
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$env:RUNNER_TEMP\source" -Force
+
+          $project = Get-ChildItem "$env:RUNNER_TEMP\source" -Recurse -Filter 'MoalemSoft.csproj' | Select-Object -First 1
+          if (-not $project) { throw 'MoalemSoft.csproj not found' }
+
+          "PROJECT_PATH=$($project.FullName)" >> $env:GITHUB_ENV
+
+      - name: Build Windows application
+        run: dotnet publish "$env:PROJECT_PATH" -c Release -r win-x64 --self-contained true -o "$env:GITHUB_WORKSPACE\publish"
+
+      - name: Upload application
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoalemSoft-V2-Windows
+          path: publish/
+          if-no-files-found: error
